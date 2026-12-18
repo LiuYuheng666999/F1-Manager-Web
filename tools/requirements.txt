@@ -1,0 +1,4 @@
+fastf1==3.10.0
+scikit-learn>=1.5
+numpy>=2
+pandas>=2.2.2

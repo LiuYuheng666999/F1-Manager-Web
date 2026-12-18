@@ -1,0 +1,13 @@
+export type Driver={name:string;code:string;number:number;points:number;skill:number[];contract:number;salary:number}
+export type Team={name:string;color:string;balance:number;points:number;staff:number[];reputation:number;sponsor:number;parts:number[];project:null|{part:number;weeks:number;gain:number};facilities:number;wind:number;cfd:number;target:number;ledger:[string,number][]}
+export type Car={id:number;auto_pit:boolean;s:number;v:number;lane:number;lap:number;last:number;best:number;times:number[];finish:number;out:string;ax:number;ay:number;steer:number;throttle:number;brake:number;mass:number;drag:number;down:number;rpm:number;gear:number;fuel:number;battery:number;temp:number;condition:number[];compound:number;tires:{temp:number;wear:number;thermal:number;grain:number;blister:number;pressure:number;load:number}[];stock:number[];pace:number;ers:number;mix:number;drs:boolean;stops:number;request:number|null;pit:number;window:number;gap:number;delta:number;wear:number}
+export type Game={year:number;round:number;circuit:number;season:number[];stage:number;player:number;ticks:number;time:number;laps:number;distance:number;weather:number;water:number;air:number;road:number;rain:number;flag:number;finished:boolean;mandatory:boolean;sprint:boolean;teams:Team[];drivers:Driver[];cars:Car[];order:number[];events:[number,string][];history:string[];length:number}
+export type Point=[number,number]
+export const tires=['#ff4d54','#ffdd3d','#f2f6ff','#41df86','#429dff']
+export const tyreNames=['软胎','中性胎','硬胎','半雨胎','全雨胎']
+export const venues=['瓦莱','海岬','青峦']
+export const phases=['练习赛','排位赛','冲刺赛','正赛']
+export const skies=['晴朗','阴天','大雨','变天']
+export const cameras=['追尾','转播','驾驶舱','高空','维修区','自由']
+export const flags=['绿旗','黄旗','虚拟安全车','安全车','红旗']
+export type Action={op:string;[key:string]:unknown}

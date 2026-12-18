@@ -1,0 +1,42 @@
+[
+  {
+    "mu": 1.81,
+    "optimum": 99,
+    "window": 11,
+    "abrasion": 0.00002,
+    "wet": 0.32,
+    "heat": 1.14
+  },
+  {
+    "mu": 1.74,
+    "optimum": 96,
+    "window": 14,
+    "abrasion": 0.000014,
+    "wet": 0.35,
+    "heat": 1.09
+  },
+  {
+    "mu": 1.68,
+    "optimum": 94,
+    "window": 16,
+    "abrasion": 0.000009,
+    "wet": 0.36,
+    "heat": 1.02
+  },
+  {
+    "mu": 1.46,
+    "optimum": 77,
+    "window": 12,
+    "abrasion": 0.000018,
+    "wet": 0.84,
+    "heat": 1.18
+  },
+  {
+    "mu": 1.23,
+    "optimum": 66,
+    "window": 10,
+    "abrasion": 0.000022,
+    "wet": 1.19,
+    "heat": 1.26
+  }
+]
