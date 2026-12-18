@@ -15,11 +15,20 @@ pub struct Car {
     pub best: f64,
     pub crossed: f64,
     pub times: Vec<f64>,
+    #[serde(default)]
+    pub splits: [f64; 2],
+    #[serde(default)]
+    pub sectors: Vec<[f64; 3]>,
+    #[serde(default)]
+    pub scheduled: Option<(u32, usize)>,
     pub finish: f64,
     pub out: String,
     pub ax: f64,
     pub ay: f64,
     pub steer: f64,
+    /// Pitch, roll (rad) and sprung compression (m), followed by their time derivatives.
+    #[serde(default)]
+    pub chassis: [f64; 6],
     pub throttle: f64,
     pub brake: f64,
     pub mass: f64,
@@ -95,11 +104,15 @@ impl Car {
             best: 0.,
             crossed: 0.,
             times: vec![],
+            splits: [0.; 2],
+            sectors: vec![],
+            scheduled: None,
             finish: 0.,
             out: String::new(),
             ax: 0.,
             ay: 0.,
             steer: 0.,
+            chassis: [0.; 6],
             throttle: 0.,
             brake: 0.,
             mass: 798. + km * laps as f64 * 0.347 + 1.6,
@@ -193,7 +206,9 @@ impl Car {
         let q = 0.5 * (1.225 * 288. / (273. + air)) * v * v;
         let front = q * (1.23 + 0.035 * parts[0]) * (1. - 0.16 * self.tow);
         let rear = q * (1.61 + 0.036 * parts[1]) * (if self.drs { 0.73 } else { 1. });
-        let floor = q * (2.15 + 0.044 * parts[2] + 0.021 * parts[6]);
+        let height_effect =
+            1. + 0.9 * self.chassis[2].clamp(0., 0.035) - 0.54 * self.chassis[0].abs();
+        let floor = q * (2.15 + 0.044 * parts[2] + 0.021 * parts[6]) * height_effect;
         self.down = (front + rear + floor) * t.aero * (1. - 0.09 * self.tow);
         self.drag = drag(q, self.drs, self.tow, parts);
         let normal = m * 9.81 + self.down;
@@ -223,6 +238,21 @@ impl Car {
         let inertia = m + 17.;
         self.ax = (drive - decel - self.drag - normal * 0.012) / inertia;
         self.ay = lat / m;
+        // Linear spring/damper modes. Moments about the sprung CG, semi-implicit integration.
+        let moments = [
+            self.ax * m * 0.32 + 1.78 * (rear - front),
+            -self.ay * m * 0.32,
+            self.down,
+        ];
+        let inertia_body = [1120., 315., m - 68.];
+        let stiffness = [430000., 398000. + parts[4] * 2400., 695000.];
+        let damping = [31200., 14600., 30700.];
+        for i in 0..3 {
+            let torque =
+                moments[i] - stiffness[i] * self.chassis[i] - damping[i] * self.chassis[i + 3];
+            self.chassis[i + 3] += torque / inertia_body[i] * DT;
+            self.chassis[i] += self.chassis[i + 3] * DT;
+        }
         self.v = (v + self.ax * DT).max(0.);
         self.s += (v + self.v) * 0.5 * DT;
         self.gear = 1 + ((v / 11.8) as u8).min(7);

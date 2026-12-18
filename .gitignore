@@ -10,3 +10,7 @@ data/private/
 .env
 *.zip
 test-results/
+.tools/
+/F1-Manager-Web
+/preview.png
+/F1-Manager-Web.html

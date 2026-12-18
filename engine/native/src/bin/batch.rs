@@ -7,6 +7,7 @@ fn race(n: usize) -> [f64; 11] {
     g.weather = n / 3 % 4;
     g.season = vec![n % 3];
     g.grid.rotate_left(n % 20);
+    g.year += n as u32;
     g.reset();
     let mut vmax: f64 = 0.;
     let mut tmax: f64 = 0.;
@@ -35,7 +36,8 @@ fn race(n: usize) -> [f64; 11] {
         }
         g.run(250);
         for (r, c) in g.cars.iter().enumerate() {
-            if !c.s.is_finite()
+            if c.chassis.iter().any(|x| !x.is_finite())
+                || !c.s.is_finite()
                 || !c.v.is_finite()
                 || !c.fuel.is_finite()
                 || c.v > 115.
@@ -89,6 +91,28 @@ fn race(n: usize) -> [f64; 11] {
     ]
 }
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--endurance") {
+        let mut g = Game::new();
+        g.distance = 72;
+        g.weather = 3;
+        g.reset();
+        for c in &mut g.cars {
+            c.auto_pit = true;
+        }
+        let time = Instant::now();
+        while !g.finished && g.time < 15000. {
+            g.run(2500);
+        }
+        let dnfs: Vec<_> = g
+            .cars
+            .iter()
+            .filter(|c| !c.out.is_empty())
+            .map(|c| (&c.out, c.lap))
+            .collect();
+        println!("Endurance 72 laps: finished={} simulation_s={} runtime_s={:.3} DNF={:?} stops={:?} save_bytes={}",g.finished,g.time,time.elapsed().as_secs_f64(),dnfs,g.cars.iter().map(|c|c.stops).collect::<Vec<_>>(),g.save().len());
+        assert!(g.finished && g.cars.iter().any(|c| c.lap == 72));
+        return;
+    }
     let count = std::env::args()
         .nth(1)
         .and_then(|s| s.parse().ok())

@@ -29,3 +29,25 @@ pyproject.toml，Python ≥3.10，Pandas、NumPy、SciPy、requests-cache。core
 ## 选型
 
 [桌面进程模型](https://v2.tauri.app/concept/process-model/)可把状态保留在 Rust。首版选原生本机进程内嵌静态文件，并用系统浏览器作为视图，避免额外 WebView 打包依赖。独立网页使用 Worker 和单线程 WASM。对单车自由驾驶，六自由度有利于路肩冲击。对策略经营，先采用沿弧长积分、曲率前瞻、四轮分载与能量守恒，保留可观测输出以便校准。
+
+## 后续实测与数据来源
+
+在上述快照额外执行 ApexSim 的 sim 包 cargo test --lib --release，545 项通过、1 项忽略、0 失败，测试阶段 0.57 s。另在 time-discrete-race-simulator 运行 cargo test -p helpers，21 项通过，输出计时小于显示精度。以上都不等同于游戏整场性能。没有计算任一参考项目的完整行覆盖率，未执行其余大项目全量构建。
+
+### 2026 年样本
+
+FastF1 3.10.0 首站 Session 请求提示登录。未使用账户。后续改走 FastF1 Ergast 客户端的 [Jolpica 接口](https://github.com/jolpica/jolpica-f1)，网络超时从 5 s 调到 40 s 后可访问。研究库 data/private/research.sqlite 包含 23 条非测试赛历、第一站 22 条赛车成绩、32 条进站和 1003 条圈时。以车手与圈次去重后仍为 1003 条，与成绩表完赛圈数之和一致。公开圈时有显著离群值，未将其直接作为物理目标。数据包未获公开再分发授权，已排除在 Git、静态网页、程序和源码包之外。
+
+Python 环境运行方式如下。
+
+    python -m pip install -r tools/requirements.txt
+    python tools/warehouse.py --year 2026 --round 1
+    python tools/analyze.py --year 2026 --round 1
+
+仅在具备相应会话访问条件时可选 --timing。当前未取得分段、胎种、车载遥测、天气、旗帜与赛会消息。其他分站尚未导入。原始成绩与时间记为 observed，赛历为 published_schedule，额外会话如取得会标记为 provider_processed。官方统计与计时条款详见 [Formula 1 指引](https://www.formula1.com/en/information/guidelines.4EOKE9RRqevL4niTK9kWyt)。
+
+分析脚本把第 46 圈作为训练截止点，基于训练时间中位数过滤过慢或过快样本，去掉首圈、进站圈和出站圈。以车手、比赛进度和上次进站后圈数拟合 Huber 回归，训练 684 条、留出 176 条。本样本 MAE 为 0.552 s。进站后圈数的拟合斜率约 +0.0414 s/圈，受燃油、交通、未知胎种与黄旗混杂，不能解释为真实轮胎机械磨耗。该输出仅保存在 fit_2026_1.json，类别 empirical_fit。尚未用独立赛事交叉验证，也没有训练深度模型。
+
+### 参数校准入口
+
+data/tires.json 为人工设定。tools/calibrate_tire.py 输入 CSV 的 compound 取 0 至 4，loss 为未饱和区间内实测归一化胎面损失，exposure 为同区间累计 Tire::advance 中 work 乘以热、压力和已有磨耗修正项的值。每种胎至少 8 个区间，在相同单位下无截距稳健回归。以第二个参数指定新 JSON 路径，检查结果后才能选择是否更新配置并重建。不从圈时反推实测胎面。未获得这类实测样本。

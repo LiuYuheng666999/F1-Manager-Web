@@ -107,3 +107,18 @@ fn weekend() {
     }
     assert_eq!(g.year, 2027)
 }
+#[test]
+fn planned_pit_and_sector_clock() {
+    let mut g = Game::new();
+    g.command(r#"{"op":"schedule","i":4,"lap":2,"v":2}"#)
+        .unwrap();
+    g.run(50000);
+    let c = &g.cars[4];
+    assert_eq!((c.stops, c.compound), (1, 2));
+    assert!(c.times.len() >= 2);
+    for (lap, sectors) in c.times.iter().zip(&c.sectors) {
+        assert!(
+            (lap - sectors.iter().sum::<f64>()).abs() < 1e-8 && sectors.iter().all(|&t| t > 0.)
+        );
+    }
+}

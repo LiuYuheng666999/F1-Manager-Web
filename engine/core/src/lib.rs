@@ -31,6 +31,8 @@ pub struct Game {
     pub distance: u32,
     pub weather: usize,
     pub water: f64,
+    #[serde(default)]
+    pub forecast_water: f64,
     pub air: f64,
     pub road: f64,
     pub rain: f64,
@@ -75,6 +77,7 @@ impl Game {
             distance: 8,
             weather: 0,
             water: 0.,
+            forecast_water: 0.,
             air: 24.,
             road: 36.,
             rain: 0.,
@@ -137,6 +140,21 @@ impl Game {
         self.events.insert(0, (self.time, s));
         self.events.truncate(40)
     }
+    fn forecast(&self, seconds: f64) -> f64 {
+        let mut water = self.water;
+        let dt = seconds / 12.;
+        for step in 1..=12 {
+            let p = (self.time + dt * step as f64) / (self.length * self.laps as f64 / 49.);
+            let rain = match self.weather {
+                2 => 0.8,
+                3 if (0.18..0.63).contains(&p) => 0.92,
+                _ => 0.,
+            };
+            water =
+                (water + dt * (rain * 0.011 - 0.004 * water - 0.0035 * (1. - rain))).clamp(0., 1.);
+        }
+        water
+    }
     fn climate(&mut self) {
         let p = (self.time / (self.length * self.laps as f64 / 49.)).min(1.);
         self.rain = match self.weather {
@@ -176,6 +194,8 @@ impl Game {
     fn plan(&mut self) {
         self.rank();
         let leader = self.cars[self.order[0]].s;
+        let forecast = self.forecast(self.length / 43.);
+        self.forecast_water = forecast;
         let positions: [(f64, f64, f64, u8, bool); 20] = std::array::from_fn(|i| {
             let c = &self.cars[i];
             (c.s, c.lane, c.v, c.pit, c.active())
@@ -245,6 +265,7 @@ impl Game {
                 d,
                 self.laps,
                 self.water,
+                forecast,
                 self.flag >= 2,
                 id / 2 == self.player,
                 behind,
@@ -320,6 +341,12 @@ impl Game {
                 continue;
             }
             let mut notices = Vec::new();
+            let mut crew_busy = [false; 10];
+            for c in &self.cars {
+                if c.pit == 2 {
+                    crew_busy[c.id / 2] = true;
+                }
+            }
             let mut failure = false;
             for c in &mut self.cars {
                 if !c.active() || self.time < 0.12 + 0.65 * (1. - self.drivers[c.id].skill[6]) {
@@ -327,6 +354,12 @@ impl Game {
                 }
                 let old = c.s;
                 let line = (c.lap + 1) as f64 * self.length;
+                if let Some((lap, compound)) = c.scheduled {
+                    if c.lap + 1 == lap && line - c.s < 650. {
+                        c.request = Some(compound);
+                        c.scheduled = None;
+                    }
+                }
                 if c.request.is_some()
                     && c.pit == 0
                     && line - c.s < 290.
@@ -369,9 +402,23 @@ impl Game {
                     self.road,
                     scale,
                 );
-                if c.pit == 1 && c.s >= c.pit_line - 143.25 + (c.id / 2) as f64 * 14. {
+                let box_s = c.pit_line - 143.25 + (c.id / 2) as f64 * 14.;
+                if c.pit == 1 && crew_busy[c.id / 2] && c.s > box_s - 6. {
+                    c.v = 0.;
+                    c.s = old.max(box_s - 6.);
+                    c.throttle = 0.;
+                    c.brake = 1.;
+                } else if c.pit == 1 && c.s >= box_s {
+                    crew_busy[c.id / 2] = true;
                     c.pit = 2;
                     c.wait = 3.8 - self.teams[c.id / 2].staff[1] as f64 * 0.016;
+                    c.throttle = 0.;
+                    c.brake = 1.;
+                    c.down = 0.;
+                    c.drag = 0.;
+                    c.ax = 0.;
+                    c.ay = 0.;
+                    c.chassis = [0.; 6];
                     c.v = 0.;
                 }
                 if !c.out.is_empty() {
@@ -379,12 +426,21 @@ impl Game {
                     notices.push(format!("{} 退赛 · {}", self.drivers[c.id].code, c.out));
                     continue;
                 }
+                for j in 0..2 {
+                    let gate = line - self.length * (2 - j) as f64 / 3.;
+                    if old < gate && c.s >= gate && c.splits[j] == 0. {
+                        c.splits[j] = self.time - DT * (c.s - gate) / (c.s - old) - c.crossed;
+                    }
+                }
                 if old < line && c.s >= line {
                     let at = self.time - DT * (c.s - line) / (c.s - old);
                     c.lap += 1;
                     c.last = at - c.crossed;
                     c.crossed = at;
                     c.times.push(c.last);
+                    c.sectors
+                        .push([c.splits[0], c.splits[1] - c.splits[0], c.last - c.splits[1]]);
+                    c.splits = [0.; 2];
                     if c.best == 0. || c.best > c.last {
                         c.best = c.last
                     }

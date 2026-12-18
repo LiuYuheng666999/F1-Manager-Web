@@ -77,7 +77,9 @@ impl Tire {
         self.pressure = (23. + 14.7) * (self.temp + 273.15) / 346.15 - 14.7;
         let hot = (self.temp + self.flash - r.optimum - r.window).max(0.);
         let cold = (r.optimum - r.window - self.temp).max(0.);
-        let work = dt * v * (0.09 + stress) * (1.35 - 0.48 * care) * scale * 0.54;
+        // Reduce adhesive wear on a flooded surface. The coefficient is a tuning assumption.
+        let water_film = 1. - 0.38 * water;
+        let work = dt * v * (0.09 + stress) * (1.35 - 0.48 * care) * scale * 0.54 * water_film;
         self.wear = (self.wear
             + work
                 * r.abrasion

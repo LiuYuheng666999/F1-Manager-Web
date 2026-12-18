@@ -4,6 +4,7 @@ pub fn decide(
     d: &Driver,
     laps: u32,
     water: f64,
+    forecast: f64,
     neutral: bool,
     managed: bool,
     behind: f64,
@@ -91,9 +92,15 @@ pub fn decide(
     {
         return;
     }
-    let optimal = if water > 0.64 {
+    // Defer the call until the approach to pit entry; evaluate rain crossover on the out-lap.
+    let approach = (c.lap + 1) as f64 * km * 1000. - c.s;
+    if approach > 650. || approach < 295. {
+        return;
+    }
+    let expected = forecast * 0.86 + water * 0.14;
+    let optimal = if expected > 0.64 {
         4
-    } else if water > 0.24 {
+    } else if expected > 0.24 {
         3
     } else if c.stops == 0 && c.compound < 3 {
         next
@@ -104,22 +111,27 @@ pub fn decide(
     } else {
         1
     };
-    let mismatch = (water > 0.27 && c.compound < 3)
-        || (water < 0.17 && c.compound >= 3)
-        || (water > 0.75 && c.compound == 3)
-        || (water < 0.51 && c.compound == 4);
+    let mismatch = (expected > 0.31 && c.compound < 3)
+        || (expected < 0.20 && c.compound >= 3)
+        || (expected > 0.72 && c.compound == 3)
+        || (expected < 0.53 && c.compound == 4);
     let undercut = attack && rank > 0 && c.id / 2 % 2 == 1 && c.lap + 2 >= c.window;
     let due = mandatory && c.stops == 0 && c.lap + 1 >= c.window;
     if mismatch
         || c.wear > 0.77
         || due
-        || (neutral && c.wear > 0.28)
+        || (neutral && c.wear > 0.46 && left > 3)
         || (undercut && c.stops == 0 && mandatory)
     {
-        if let Some(i) = [optimal, 1, 2, 0, 3, 4]
-            .into_iter()
-            .find(|&i| c.stock[i] > 0 && (i != c.compound || (i >= 3 && water > 0.24)))
-        {
+        if let Some(i) = if expected > 0.24 {
+            [optimal, 3, 4, 1, 2, 0]
+        } else {
+            [optimal, 1, 2, 0, 3, 4]
+        }
+        .into_iter()
+        .find(|&i| {
+            c.stock[i] > 0 && (i != c.compound || (i >= 3 && expected > 0.24 && c.wear > 0.46))
+        }) {
             c.request = Some(i)
         }
     }

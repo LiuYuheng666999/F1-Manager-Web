@@ -37,12 +37,21 @@ impl Game {
                     || c.ers > 2
                     || c.mix > 2
                     || c.compound >= 5
+                    || c.scheduled
+                        .is_some_and(|(lap, j)| lap >= g.laps || j >= 5 || c.stock[j] == 0)
                     || c.pit > 3
                     || ((c.pit == 1 || c.pit == 2) && c.request.is_none())
                     || c.request.is_some_and(|j| j >= 5 || c.stock[j] == 0)
             })
         {
             return Err("存档版本或字段无效".into());
+        }
+        for c in &mut g.cars {
+            for i in 0..6 {
+                if c.limit[i] <= 0. {
+                    c.limit[i] = failure_threshold(g.year, g.round, g.stage, c.id, i);
+                }
+            }
         }
         g.track = Track::build(g.circuit);
         g.length = g.track.length;
@@ -170,7 +179,23 @@ impl Game {
                     ["绿旗", "黄旗", "虚拟安全车", "安全车", "红旗"][i]
                 ))
             }
+            "schedule" if i / 2 == p && v < 5 && self.cars[i].active() => {
+                let lap = a["lap"].as_u64().unwrap_or(0) as u32;
+                let c = &mut self.cars[i];
+                if c.pit > 0
+                    || c.stock[v] == 0
+                    || lap >= self.laps
+                    || lap <= c.lap
+                    || lap as f64 * self.length - c.s <= 245.
+                {
+                    return Err("检查计划圈次和轮胎库存".into());
+                }
+                c.auto_pit = false;
+                c.request = None;
+                c.scheduled = Some((lap, v));
+            }
             "auto" if i / 2 == p && self.cars[i].active() => {
+                self.cars[i].scheduled = None;
                 self.cars[i].auto_pit = a["v"] == true;
             }
             "pace" | "mix" | "ers" | "pit" | "cancel" if i / 2 == p && self.cars[i].active() => {
@@ -181,6 +206,9 @@ impl Game {
                     "ers" if v < 3 => c.ers = v,
                     "pit" if v < 5 && c.stock[v] > 0 && c.pit == 0 => {
                         if garage {
+                            if c.scheduled.is_some_and(|(_, j)| j == v && c.stock[v] <= 1) {
+                                return Err("该轮胎已预留给进站计划".into());
+                            }
                             c.stock[c.compound] += 1;
                             c.stock[v] -= 1;
                             c.compound = v
@@ -188,6 +216,7 @@ impl Game {
                             && !(c.lap + 2 == self.laps
                                 && (c.lap + 1) as f64 * self.length - c.s <= 245.)
                         {
+                            c.scheduled = None;
                             c.request = Some(v)
                         } else {
                             return Err("已过最后进站窗口".into());
@@ -195,6 +224,7 @@ impl Game {
                     }
                     "cancel" if c.pit == 0 => {
                         c.request = None;
+                        c.scheduled = None;
                         c.auto_pit = false
                     }
                     _ => return Err("无法执行，检查库存和进站状态".into()),
